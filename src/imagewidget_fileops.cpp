@@ -191,7 +191,7 @@ bool ImageWidget::loadImage(const QString &filePath, bool fromCache)
 
     // 检查目录是否改变
     bool dirChanged = (currentDir != fileInfo.absoluteDir());
-    if (dirChanged) {
+    if (dirChanged || imageList.isEmpty()) {   // ← 加 || imageList.isEmpty()
         currentDir = fileInfo.absoluteDir();
         loadImageList();
     }

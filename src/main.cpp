@@ -218,6 +218,8 @@ int main(int argc, char *argv[])
                     window.switchToThumbnailView();
                     window.selectImageByName(fileInfo.fileName());   // ← 见下面
                 } else {
+                    window.setCurrentDir(fileInfo.absoluteDir());
+                    window.loadImageList();
                     window.loadImage(filePath);
                     window.switchToSingleView();
                 }

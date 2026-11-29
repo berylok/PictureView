@@ -193,6 +193,8 @@ ImageWidget::~ImageWidget()
 void ImageWidget::setCurrentDir(const QDir &dir)
 {
     currentDir = dir;
+    currentConfig.lastOpenPath = dir.absolutePath();
+    saveConfiguration();
 }
 
 void ImageWidget::ensureWindowVisible()
@@ -283,11 +285,8 @@ void ImageWidget::selectImageByName(const QString &fileName)
 {
     int idx = imageList.indexOf(fileName);
     if (idx < 0) return;
-
     currentImageIndex = idx;
-    if (thumbnailWidget) {
-        thumbnailWidget->setSelectedIndex(idx);
-        thumbnailWidget->ensureVisible(idx);
-    }
+    thumbnailWidget->setSelectedIndex(idx);
+    thumbnailWidget->ensureVisible(idx);
     updateWindowTitle();
 }

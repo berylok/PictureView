@@ -14,6 +14,10 @@
 #include <QPalette>
 #include "archivehandler.h"
 
+#ifndef APP_VERSION
+#define APP_VERSION "0.0.0" // 提供一个安全的默认值
+#endif
+
 int main(int argc, char *argv[])
 {
     // ★ Wayland 下强制使用 XWayland，确保穿透可靠
@@ -24,9 +28,16 @@ int main(int argc, char *argv[])
         }
     }
 
+
+    // ✅ 在构造 QGuiApplication 之前设置 Desktop File Name
+    QGuiApplication::setDesktopFileName("PictureView");//显式设置 App ID，确保与PictureView.desktop 文件名对应
+
+    // 设置应用程序信息
+    QGuiApplication::setApplicationName("PictureView");
+    QGuiApplication::setApplicationVersion(APP_VERSION);
+    QGuiApplication::setOrganizationName("berylok");
+
     // === 在创建QApplication之前先检测环境变量 ===
-    //qDebug() << "=== 程序启动 - 环境检测 ===";
-    //qDebug() << "命令行参数:";
     for (int i = 0; i < argc; ++i) {
         //qDebug() << "  argv[" << i << "]:" << argv[i];
     }
@@ -49,13 +60,6 @@ int main(int argc, char *argv[])
     QImageReader::setAllocationLimit(1024);   // 0 = 不限制
     //qDebug() << "设置内存分配限制为 512MB";
 
-    // === 在设置应用程序信息后检测Qt平台 ===
-    // 设置应用程序信息
-    app.setApplicationName("PictureView");
-    app.setApplicationVersion("1.6.0");
-    app.setOrganizationName("berylok");
-
-    app.setDesktopFileName("PictureView");//显式设置 App ID，确保与PictureView.desktop 文件名对应
 
     // 打印环境信息
     //qDebug() << "=== 环境检测结果 ===";
@@ -64,9 +68,6 @@ int main(int argc, char *argv[])
     //qDebug() << "XDG_SESSION_TYPE环境变量:" << qgetenv("XDG_SESSION_TYPE");
     //qDebug() << "DISPLAY环境变量:" << qgetenv("DISPLAY");
     //qDebug() << "==================";
-
-    // ... 以下是你原有的代码，保持不变 ...
-
 
     // 设置默认语言
     // QString locale = "en_US";  //硬性加载英文

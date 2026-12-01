@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(PictureView VERSION 1.6.0 LANGUAGES CXX)
+project(PictureView VERSION 1.6.1 LANGUAGES CXX)
 
 # 设置 C++ 标准
 set(CMAKE_CXX_STANDARD 17)
@@ -221,6 +221,7 @@ endif()
 
 # 编译特性设置
 target_compile_definitions(PictureView PRIVATE
+    APP_VERSION="${PROJECT_VERSION}"
     $<$<CONFIG:Debug>:QT_QML_DEBUG>
     $<$<CONFIG:Release>:QT_NO_DEBUG_OUTPUT>
 )

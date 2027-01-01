@@ -5,7 +5,7 @@
 #include <QFileInfo>
 #include <QApplication>
 #include <QFutureWatcher>
-#include <QtConcurrent>
+#include <QtConcurrentRun>
 #include "imagewidget.h"
 #include <QPainterPath>
 #include <QScrollArea>
@@ -17,6 +17,7 @@
 #include <QThreadPool>
 #include <QStandardPaths>
 #include <QCryptographicHash>
+#include <QThreadPool>
 
 ThumbnailWidget::ThumbnailWidget(ImageWidget *imageWidget, QWidget *parent)
     : QWidget(parent),
@@ -188,16 +189,22 @@ void ThumbnailWidget::loadThumbnailsBatch(const QStringList &fileNames)
     QPointer<ThumbnailWidget> guard = this;
 
     m_pool->start([guard, fileNames, gen]() {
+#ifdef QT_DEBUG
         qDebug() << "[worker] 启动，处理" << fileNames.size()
             << "个文件，gen:" << gen;
-
+#endif
         if (!guard) {
+#ifdef QT_DEBUG
             qDebug() << "[worker] guard 失效，丢弃";
+#endif
             return;
         }
         if (guard->m_generation.load() != gen) {
+
+#ifdef QT_DEBUG
             qDebug() << "[worker] 代际变了，丢弃。gen:" << gen
                      << "现在:" << guard->m_generation.load();
+#endif
             return;
         }
 
@@ -206,8 +213,11 @@ void ThumbnailWidget::loadThumbnailsBatch(const QStringList &fileNames)
         for (const QString &fileName : fileNames) {
             if (!guard) return;
             if (guard->m_generation.load() != gen) {
+
+#ifdef QT_DEBUG
                 qDebug() << "[worker] 循环中代际变了，丢弃，已处理:"
                          << loadedResults.size();
+#endif
                 return;
             }
 
@@ -251,7 +261,9 @@ void ThumbnailWidget::loadThumbnailsBatch(const QStringList &fileNames)
                                       }
                                   }, Qt::QueuedConnection);
 
+#ifdef QT_DEBUG
         qDebug() << "[worker] done，" << resultCount << "个";
+#endif
     });
 }
 
@@ -471,10 +483,10 @@ void ThumbnailWidget::drawThumbnailItem(QPainter &painter, int index,
     // ============ 3. 选中高亮（画在最上层） ============
     if (index == selectedIndex) {
         // 从配置拿高亮色
-        QColor hl("#00A0E9");
+        QColor hl(0x00A0E9);
         if (imageWidget) {
             hl = QColor(imageWidget->currentConfig.highlightColor);
-            if (!hl.isValid()) hl = QColor("#00A0E9");
+            if (!hl.isValid()) hl = QColor(0x00A0E9);
         }
 
         // 外发光（半透明大边框）
@@ -509,10 +521,10 @@ void ThumbnailWidget::drawThumbnailItem(QPainter &painter, int index,
 
     // 选中时文件名也用高亮色
     if (index == selectedIndex) {
-        QColor hl("#00A0E9");
+        QColor hl(0x00A0E9);
         if (imageWidget) {
             hl = QColor(imageWidget->currentConfig.highlightColor);
-            if (!hl.isValid()) hl = QColor("#00A0E9");
+            if (!hl.isValid()) hl = QColor(0x00A0E9);
         }
         painter.setPen(hl);
     } else {
@@ -882,8 +894,7 @@ int ThumbnailWidget::calculateCostForPixmap(const QPixmap &pixmap) const
 void ThumbnailWidget::logCacheStats()
 {
     if (!failedThumbnails.isEmpty() && failedThumbnails.size() <= 10) {
-        for (const QString& key : failedThumbnails) {
-        }
+
     }
 }
 
@@ -948,14 +959,15 @@ void ThumbnailWidget::cleanupOldCache()
     const QString dirPath = m_thumbCacheDir;
 
     // ★ 后台线程执行，不阻塞主线程
-    QtConcurrent::run([dirPath]() {
+    QThreadPool::globalInstance()->start([dirPath]() {
         QDir dir(dirPath);
-        if (!dir.exists()) return;
+        if (!dir.exists())
+            return;
 
         const qint64 MAX_TOTAL_BYTES = 200LL * 1024 * 1024;
         const int MAX_AGE_DAYS = 7;
 
-        QFileInfoList files = dir.entryInfoList(QDir::Files, QDir::Time);
+        const QFileInfoList files = dir.entryInfoList(QDir::Files, QDir::Time);
         QDateTime cutoff = QDateTime::currentDateTime().addDays(-MAX_AGE_DAYS);
 
         QFileInfoList keepList;
@@ -978,7 +990,7 @@ void ThumbnailWidget::cleanupOldCache()
             }
         }
 
-        qDebug() << "缩略图磁盘缓存清理完成，当前大小:"
+        qDebug() << "Thumbnail disk cache cleanup done, current size:"
                  << totalBytes / 1024.0 / 1024.0 << "MB";
     });
 }

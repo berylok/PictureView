@@ -10,9 +10,16 @@
 #include <QDebug>  // 添加QDebug头文件
 #include <QGuiApplication>  // 添加QGuiApplication头文件用于平台检测
 
+#include <QDirIterator>
+
 #include <QStyleFactory>
 #include <QPalette>
 #include "archivehandler.h"
+
+#ifdef Q_OS_WIN
+#  include <windows.h>       // SetCurrentProcessExplicitAppUserModelID
+#  include <shobjidl.h>      // 函数声明（MinGW 也有）
+#endif
 
 #ifndef APP_VERSION
 #define APP_VERSION "0.0.0" // 提供一个安全的默认值
@@ -42,32 +49,44 @@ int main(int argc, char *argv[])
         //qDebug() << "  argv[" << i << "]:" << argv[i];
     }
 
+#ifdef Q_OS_WIN
+    // Windows：必须在 QApplication 构造之前设置，否则任务栏图标/分组会走默认
+    SetCurrentProcessExplicitAppUserModelID(L"berylok.PictureView");
+#endif
+
     // 创建QApplication
     QApplication app(argc, argv);
 
-    // // 获取应用程序的调色板
-    // QPalette palette = app.palette();
+    // 设置窗口/任务栏图标（Windows 用 qrc 里打包的图标，Linux 也受益）
+    QIcon appIcon;
+    // 多尺寸 PNG（首选，保证清晰），qrc 里若存在会自动加载
+    appIcon.addFile(":/icons/PictureView-32.png");
+    appIcon.addFile(":/icons/PictureView-64.png");
+    appIcon.addFile(":/icons/PictureView-128.png");
+    // .ico 兜底
+    appIcon.addFile(":/icons/PictureView.ico");
+    if (appIcon.isNull()) {
+        // 兜底：从 exe 同目录的 icons/ 下找
+        QString dir = QCoreApplication::applicationDirPath();
+        appIcon.addFile(dir + "/icons/PictureView.png");
+        appIcon.addFile(dir + "/icons/PictureView.ico");
+    }
+    QApplication::setWindowIcon(appIcon);
+#ifdef QT_DEBUG
+    qDebug() << "[Icon] ico?" << QFile::exists(":/icons/PictureView.ico")
+             << "png?" << QFile::exists(":/icons/PictureView.png")
+             << "sizes:" << QApplication::windowIcon().availableSizes();
+#endif
 
-    // // 设置焦点高亮颜色为蓝色
-    // palette.setColor(QPalette::Active, QPalette::Highlight, QColor(0, 120, 215));     // 选中项背景色
-    // palette.setColor(QPalette::Active, QPalette::HighlightedText, Qt::white);         // 选中项文字色
-    // palette.setColor(QPalette::Inactive, QPalette::Highlight, QColor(0, 120, 215));
-    // palette.setColor(QPalette::Inactive, QPalette::HighlightedText, Qt::white);
-
-    // app.setPalette(palette);
-
-    // 设置更高的内存分配限制（512MB）
-    QImageReader::setAllocationLimit(1024);   // 0 = 不限制
-    //qDebug() << "设置内存分配限制为 512MB";
-
+    QImageReader::setAllocationLimit(1024);   // 0 = 不限制 1024MB
 
     // 打印环境信息
-    //qDebug() << "=== 环境检测结果 ===";
-    //qDebug() << "Qt运行平台:" << QGuiApplication::platformName();
-    //qDebug() << "QT_QPA_PLATFORM环境变量:" << qgetenv("QT_QPA_PLATFORM");
-    //qDebug() << "XDG_SESSION_TYPE环境变量:" << qgetenv("XDG_SESSION_TYPE");
-    //qDebug() << "DISPLAY环境变量:" << qgetenv("DISPLAY");
-    //qDebug() << "==================";
+    qDebug() << "=== 环境检测结果 ===";
+    qDebug() << "Qt运行平台:" << QGuiApplication::platformName();
+    qDebug() << "QT_QPA_PLATFORM环境变量:" << qgetenv("QT_QPA_PLATFORM");
+    qDebug() << "XDG_SESSION_TYPE环境变量:" << qgetenv("XDG_SESSION_TYPE");
+    qDebug() << "DISPLAY环境变量:" << qgetenv("DISPLAY");
+    qDebug() << "==================";
 
     // 设置默认语言
     // QString locale = "en_US";  //硬性加载英文

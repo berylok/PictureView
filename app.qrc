@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
         <file>icons/PictureView.ico</file>
+        <file>icons/PictureView.png</file>
     </qresource>
 </RCC>

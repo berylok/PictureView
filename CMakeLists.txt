@@ -1,9 +1,28 @@
 cmake_minimum_required(VERSION 3.16)
+
+# ============================================================
+# vcpkg 集成（必须在 project() 之前设置）
+# Windows 下使用 vcpkg 提供的 x64-mingw-dynamic 三元组
+# 注意：如果 build 目录已存在，必须删除后重新配置，否则缓存不会更新
+# ============================================================
+if(WIN32)
+    set(CMAKE_TOOLCHAIN_FILE
+        "D:/vcpkg/vcpkg-2026.04.27/scripts/buildsystems/vcpkg.cmake"
+        CACHE STRING "vcpkg toolchain file" FORCE)
+    set(VCPKG_TARGET_TRIPLET "x64-mingw-dynamic"
+        CACHE STRING "vcpkg target triplet" FORCE)
+    set(VCPKG_HOST_TRIPLET "x64-mingw-dynamic"
+        CACHE STRING "vcpkg host triplet" FORCE)
+endif()
+
 project(PictureView VERSION 1.6.1 LANGUAGES CXX)
 
 # 设置 C++ 标准
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTORCC ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTOUIC ON)
 
 # 查找 Qt6 包
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Concurrent LinguistTools)
@@ -11,34 +30,27 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Concurrent LinguistTools)
 # 查找 X11 库 (仅Linux/Unix系统需要，且非macOS)
 if(UNIX AND NOT APPLE)
     find_package(X11 REQUIRED)
-    # 可选但推荐：也查找 Xext 扩展库，某些X11功能需要它
     find_package(X11 COMPONENTS Xext)
 endif()
 
 # 启用 Qt 的自动处理
 qt_standard_project_setup()
 
+# ============================================================
 # 查找 libarchive
-# 查找 libarchive
+# Windows: 用 CMake 内置 FindLibArchive 模块，通过 vcpkg 自动处理依赖
+# Linux:   继续用 pkg-config，但加 IMPORTED_TARGET 以便统一目标名
+# ============================================================
 if(UNIX AND NOT APPLE)
-    # Linux 下继续使用 pkg-config
     find_package(PkgConfig REQUIRED)
-    pkg_check_modules(LIBARCHIVE REQUIRED libarchive)
+    pkg_check_modules(LIBARCHIVE REQUIRED IMPORTED_TARGET libarchive)
+    set(LIBARCHIVE_TARGET PkgConfig::LIBARCHIVE)
 else()
-    # Windows (或 macOS) 使用手动查找
-    find_path(LIBARCHIVE_INCLUDE_DIRS
-        NAMES archive.h
-        PATHS "C:/vcpkg/installed/x64-windows/include"   # 你的实际 vcpkg 路径
-        DOC "libarchive include directory"
-    )
-    find_library(LIBARCHIVE_LIBRARIES
-        NAMES archive libarchive
-        PATHS "C:/vcpkg/installed/x64-windows/lib"
-        DOC "libarchive library"
-    )
-    if(NOT LIBARCHIVE_INCLUDE_DIRS OR NOT LIBARCHIVE_LIBRARIES)
-        message(FATAL_ERROR "libarchive not found on Windows. Please check path.")
-    endif()
+    set(LibArchive_INCLUDE_DIR "D:/vcpkg/vcpkg-2026.04.27/installed/x64-mingw-dynamic/include")
+    set(LibArchive_LIBRARY "D:/vcpkg/vcpkg-2026.04.27/installed/x64-mingw-dynamic/lib/libarchive.dll.a")
+    find_package(LibArchive REQUIRED)
+    set(LIBARCHIVE_TARGET LibArchive::LibArchive)
+    message(STATUS "LibArchive target: ${LIBARCHIVE_TARGET}")
 endif()
 
 # 设置源文件
@@ -82,53 +94,37 @@ qt_add_executable(PictureView
     src/canvasoverlay.h
     src/canvasoverlay.cpp
 
-
+    "${CMAKE_CURRENT_SOURCE_DIR}/app.qrc"
 )
 
-# 设置资源前缀（必须在 qt_add_resources 之前）
-set_target_properties(PictureView PROPERTIES
-    QT_RESOURCE_PREFIX "/"
-)
 
-# 添加资源文件 - 指定 PREFIX
-qt_add_resources(PictureView "app_resources"
-    FILES "app.qrc"
-)
-
-# 链接库
+# 链接库（用导入目标替代手动列依赖库）
 target_link_libraries(PictureView PRIVATE
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets
     Qt6::Concurrent
-    ${LIBARCHIVE_LIBRARIES}
+    ${LIBARCHIVE_TARGET}
 )
 
-# # 在Linux平台单独链接X11库
-# if(UNIX AND NOT APPLE AND X11_FOUND)
-#     target_link_libraries(PictureView PRIVATE ${X11_LIBRARIES})
-#     if(X11_Xext_FOUND)
-#         target_link_libraries(PictureView PRIVATE ${X11_Xext_LIBRARY})
-#     endif()
-# endif()
+# Linux 平台单独链接 X11 库
 if(UNIX AND NOT APPLE AND X11_FOUND)
-    # 明确链接 X11 库，确保 X11 库在 Qt 库之后链接
     target_link_libraries(PictureView PRIVATE
         ${X11_LIBRARIES}
     )
-    # 如果找到 Xext，也需要链接
     if(X11_Xext_FOUND)
         target_link_libraries(PictureView PRIVATE ${X11_Xext_LIBRARY})
     endif()
 endif()
 
-# 包含目录
+# 包含目录（LibArchive::LibArchive 会自动带上头文件路径）
 target_include_directories(PictureView PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${LIBARCHIVE_INCLUDE_DIRS}
 )
 
-# 翻译文件设置（可选，可暂时注释）
+# 翻译文件设置
+# ===== 翻译暂时停用，先保证 exe 能生成 =====
+
 set(TS_FILES
     translations/PictureView_zh_CN.ts
     translations/PictureView_en_US.ts
@@ -154,19 +150,31 @@ set(TS_FILES
     translations/PictureView_vi_VN.ts
 )
 
-# 添加翻译目标，指定 .qm 文件
 # 添加翻译目标，并保存生成的 .qm 文件列表
 qt6_add_translations(PictureView
     TS_FILES ${TS_FILES}
     QM_FILES_OUTPUT_VARIABLE qm_files
+    QM_FILES_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
 )
+
+# 关键：确保生成 .qm 的目标先于 PictureView 构建
+add_dependencies(PictureView release_translations)
 
 # 构建后处理：将生成的 .qm 文件复制到 translations 目录
 add_custom_command(TARGET PictureView POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:PictureView>/translations"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${qm_files} "$<TARGET_FILE_DIR:PictureView>/translations/"
     COMMENT "Copying .qm files to translations folder"
 )
+foreach(qm_file ${qm_files})
+    add_custom_command(TARGET PictureView POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${qm_file}"
+        "$<TARGET_FILE_DIR:PictureView>/translations"
+        COMMENT "Copying ${qm_file}"
+    )
+endforeach()
+
+
 
 # 设置应用程序属性
 set_target_properties(PictureView PROPERTIES
@@ -181,26 +189,22 @@ set_target_properties(PictureView PROPERTIES
 
 # Linux 特定设置
 if(UNIX AND NOT APPLE)
-    # 设置图标
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/icons/PictureView.png")
         set_target_properties(PictureView PROPERTIES
             MACOSX_BUNDLE_ICON_FILE PictureView.png
         )
     endif()
 
-    # 安装配置
     install(TARGETS PictureView
         RUNTIME DESTINATION bin
     )
 
-    # 安装桌面文件
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/PictureView.desktop")
         install(FILES PictureView.desktop
             DESTINATION share/applications
         )
     endif()
 
-    # 安装图标
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/icons/PictureView.ico")
         install(FILES icons/PictureView.png
             DESTINATION share/icons/hicolor/256x256/apps
@@ -209,14 +213,24 @@ if(UNIX AND NOT APPLE)
     endif()
 endif()
 
-# Windows 特定设置（保留以备将来使用）
+# Windows 特定设置
 if(WIN32)
-    # 设置图标
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/icons/PictureView.ico")
-        set_target_properties(PictureView PROPERTIES
-            RC_ICONS "${CMAKE_CURRENT_SOURCE_DIR}/icons/PictureView.ico"
+    set(_icon_file "${CMAKE_CURRENT_SOURCE_DIR}/icons/PictureView.ico")
+    if(EXISTS "${_icon_file}")
+        file(TO_NATIVE_PATH "${_icon_file}" _icon_native)
+        file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/app_icon.rc"
+            "1 ICON \"${_icon_native}\"\n"
         )
+        enable_language(RC)
+        target_sources(PictureView PRIVATE
+            "${CMAKE_CURRENT_BINARY_DIR}/app_icon.rc"
+        )
+    else()
+        message(WARNING "Icon file NOT FOUND: ${_icon_file}")
     endif()
+
+    target_link_libraries(PictureView PRIVATE ole32)
+
 endif()
 
 # 编译特性设置
@@ -232,15 +246,27 @@ set_target_properties(PictureView PROPERTIES
     SOVERSION ${PROJECT_VERSION_MAJOR}
 )
 
-configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/PictureView.desktop.in
-    ${CMAKE_BINARY_DIR}/PictureView.desktop
-    @ONLY
-)
+if(UNIX)
+    configure_file(
+        ${CMAKE_CURRENT_SOURCE_DIR}/PictureView.desktop.in
+        ${CMAKE_BINARY_DIR}/PictureView.desktop
+        @ONLY
+    )
 
-add_custom_command(TARGET PictureView POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    add_custom_command(TARGET PictureView POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
         ${CMAKE_BINARY_DIR}/PictureView.desktop
         $ENV{HOME}/.local/share/applications/PictureView.desktop
-    COMMENT "Installing .desktop to ~/.local/share/applications"
-)
+        COMMENT "Installing .desktop to ~/.local/share/applications"
+    )
+endif()
+
+# 运行时 DLL 复制（Windows 动态库必做）
+if(WIN32)
+    add_custom_command(TARGET PictureView POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "D:/vcpkg/vcpkg-2026.04.27/installed/x64-mingw-dynamic/bin"
+        "$<TARGET_FILE_DIR:PictureView>"
+        COMMENT "Copying libarchive DLLs to output dir"
+    )
+endif()
